@@ -1,0 +1,68 @@
+.keyboard {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding-bottom: 0.5rem;
+}
+
+.row {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.key {
+  width: 34px;
+  height: 46px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s, transform 0.08s, opacity 0.15s;
+  flex-shrink: 0;
+}
+
+.key:hover:not(:disabled) {
+  background: var(--surface-hover);
+  border-color: var(--accent);
+  transform: translateY(-2px);
+}
+
+.key:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.correct {
+  background: rgba(52, 211, 153, 0.2);
+  border-color: #34d399;
+  color: #34d399;
+  opacity: 0.9;
+}
+
+.wrong {
+  background: rgba(71, 85, 105, 0.3);
+  border-color: transparent;
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+
+.key:disabled {
+  cursor: default;
+}
+
+@media (max-width: 420px) {
+  .key {
+    width: 30px;
+    height: 42px;
+    font-size: 0.78rem;
+    border-radius: 6px;
+  }
+
+  .row {
+    gap: 0.22rem;
+  }
+}

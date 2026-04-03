@@ -1,0 +1,137 @@
+.container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+  gap: 2.5rem;
+  max-width: 420px;
+  margin: 0 auto;
+  text-align: center;
+}
+
+/* ── Spinner ─────────────────────────────────────── */
+
+.spinnerWrap {
+  position: relative;
+  width: 80px;
+  height: 80px;
+}
+
+.spinnerOuter {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 3px solid var(--border);
+  border-top-color: var(--accent);
+  animation: rotateSlow 1.2s linear infinite;
+}
+
+.spinnerInner {
+  position: absolute;
+  inset: 10px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  border-bottom-color: var(--accent-bright);
+  animation: rotateSlow 0.85s linear infinite reverse;
+}
+
+@keyframes rotateSlow {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Text ────────────────────────────────────────── */
+
+.textBlock {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.waitingText {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25em;
+}
+
+.setterName {
+  color: var(--accent-bright);
+  font-weight: 700;
+}
+
+/* ── Animated dots ───────────────────────────────── */
+
+.dots {
+  display: inline-flex;
+  gap: 1px;
+}
+
+.dots span {
+  animation: dotPulse 1.4s ease-in-out infinite;
+  opacity: 0;
+}
+
+.dots span:nth-child(1) { animation-delay: 0s; }
+.dots span:nth-child(2) { animation-delay: 0.2s; }
+.dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes dotPulse {
+  0%, 80%, 100% { opacity: 0; }
+  40%           { opacity: 1; }
+}
+
+/* ── Rules Box ───────────────────────────────────── */
+
+.rulesBox {
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 1.1rem 1.25rem;
+  text-align: left;
+}
+
+.rulesTitle {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  font-variant: small-caps;
+  color: var(--text-muted);
+  margin: 0 0 0.65rem;
+}
+
+.rulesList {
+  margin: 0;
+  padding-left: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.rulesList li {
+  font-size: 0.87rem;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* ── Mobile ──────────────────────────────────────── */
+
+@media (max-width: 420px) {
+  .container {
+    padding: 1.5rem 0.85rem;
+    gap: 2rem;
+  }
+
+  .waitingText {
+    font-size: 1rem;
+  }
+}
