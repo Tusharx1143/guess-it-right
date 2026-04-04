@@ -230,37 +230,51 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
     // Fire an immediate heartbeat on mount
     void roomOps.updateLastSeen(currentIdentity.roomId, currentIdentity.playerNum);
 
-    // Periodic disconnect check — catches the case where the other player
-    // closes the tab without triggering a Realtime room update
+    // Periodic state sync — polls DB directly to recover from missed Realtime
+    // events and detect disconnects without relying on roomRef being fresh
     const disconnectCheckId = setInterval(() => {
-      const currentRoom = roomRef.current;
-      if (!currentRoom?.player2_id) return; // still in lobby waiting for P2
-      const disconnected = isOtherPlayerDisconnected(currentRoom, currentIdentity.playerNum);
-      if (!disconnected) return;
+      void (async () => {
+        const { data } = await supabase
+          .from('rooms')
+          .select()
+          .eq('id', currentIdentity.roomId)
+          .single();
 
-      const phase = appPhaseRef.current;
-      if (phase === 'guessing') {
-        // Mid-game disconnect → show reconnection screen
-        setOtherPlayerDisconnected(true);
-        setAppPhase('disconnected');
-      } else if (
-        phase === 'waiting-for-word' ||
-        phase === 'lobby' ||
-        phase === 'set-word' ||
-        phase === 'round-end'
-      ) {
-        // Between rounds or in lobby — just send them home
-        clearIdentityFromStorage();
-        setIdentity(null);
-        setRoom(null);
-        setRound(null);
-        setRevealedWord(null);
-        setWordGuessInput('');
-        setWordGuessError('');
-        setOtherPlayerDisconnected(false);
-        setError('The other player disconnected.');
-        setAppPhase('home');
-      }
+        if (!data) return;
+        const freshRoom = data as Room;
+
+        // Check for disconnect using authoritative DB data
+        if (freshRoom.player2_id !== null) {
+          const disconnected = isOtherPlayerDisconnected(freshRoom, currentIdentity.playerNum);
+          if (disconnected) {
+            const phase = appPhaseRef.current;
+            if (phase === 'guessing') {
+              setOtherPlayerDisconnected(true);
+              setAppPhase('disconnected');
+            } else if (
+              phase === 'waiting-for-word' ||
+              phase === 'lobby' ||
+              phase === 'set-word' ||
+              phase === 'round-end'
+            ) {
+              clearIdentityFromStorage();
+              setIdentity(null);
+              setRoom(null);
+              setRound(null);
+              setRevealedWord(null);
+              setWordGuessInput('');
+              setWordGuessError('');
+              setOtherPlayerDisconnected(false);
+              setError('The other player disconnected.');
+              setAppPhase('home');
+            }
+            return;
+          }
+        }
+
+        // Apply fresh room state — heals missed Realtime phase transitions
+        void handleRoomUpdate(freshRoom);
+      })();
     }, HEARTBEAT_INTERVAL_MS);
 
     return () => {
@@ -512,7 +526,8 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
 
   const startNextRound = useCallback(async (): Promise<void> => {
     const currentRoom = roomRef.current;
-    if (!currentRoom) return;
+    const currentIdentity = identityRef.current;
+    if (!currentRoom || !currentIdentity) return;
 
     setIsLoading(true);
     setError(null);
@@ -522,7 +537,11 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
       setWordGuessInput('');
       setWordGuessError('');
       await roomOps.startNextRound(currentRoom.id, currentRoom.current_setter);
-      // Room Realtime update will drive the phase transition
+      // Optimistically update local state — don't wait for Realtime
+      const nextSetter: 1 | 2 = currentRoom.current_setter === 1 ? 2 : 1;
+      const optimisticRoom: Room = { ...currentRoom, status: 'setting_word', current_setter: nextSetter };
+      setRoom(optimisticRoom);
+      setAppPhase(derivePhase(optimisticRoom, currentIdentity, appPhaseRef.current));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to start next round');
     } finally {
