@@ -6,6 +6,7 @@ import type { AppPhase, Room, Round, PlayerIdentity, GameActionType } from '../t
 const IDENTITY_KEY = 'gir_identity';
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const DISCONNECT_THRESHOLD_MS = 60_000;
+const INITIAL_CHANCES = 7;
 
 // ─── State & Action Shapes ─────────────────────────────────────────────────
 
@@ -181,18 +182,20 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
               word_length: incoming['word_length'] as number,
               category: incoming['category'] as string | null,
               hint_revealed: incoming['hint_revealed'] as string | null,
-              guessed_letters: incoming['guessed_letters'] as string[],
+              guessed_letters: (incoming['guessed_letters'] as string[]) ?? [],
+              correct_letters: (incoming['correct_letters'] as string[]) ?? [],
               chances_left: incoming['chances_left'] as number,
               total_chances: incoming['total_chances'] as number,
               lifelines_left: incoming['lifelines_left'] as number,
-              bonus_unlocked: incoming['bonus_unlocked'] as boolean,
-              correct_in_first7: incoming['correct_in_first7'] as number,
-              attempts_used: incoming['attempts_used'] as number,
               hint_used: incoming['hint_used'] as boolean,
               status: incoming['status'] as Round['status'],
               created_at: incoming['created_at'] as string,
             };
             setRound(safe);
+            // Transition both players to round-end immediately when round finishes
+            if (safe.status !== 'active' && appPhaseRef.current === 'guessing') {
+              setAppPhase('round-end');
+            }
           }
         }
       )
@@ -363,15 +366,15 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
         word_length: word.length,
         category,
         guessed_letters: [],
-        chances_left: 7,
-        total_chances: 7,
-        lifelines_left: 3,
-        bonus_unlocked: false,
-        correct_in_first7: 0,
-        attempts_used: 0,
+        correct_letters: [],
+        chances_left: INITIAL_CHANCES,
+        total_chances: INITIAL_CHANCES,
+        lifelines_left: 2,
         hint_used: false,
         status: 'active',
       };
+      // Setter stores the word so it can be shown on RoundEndScreen
+      setRevealedWord(word);
 
       const { error: insertError } = await supabase
         .from('rounds')

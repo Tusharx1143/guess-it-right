@@ -8,21 +8,14 @@ interface Props {
   actions: MultiplayerGameActions;
 }
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-
 export function MultiplayerGameBoard({ state, actions }: Props) {
   const [showHint, setShowHint] = useState(false);
-
   const { round, identity, room, wordGuessInput, wordGuessError } = state;
 
   if (!round || !identity || !room) return null;
 
   const isGuesser = round.setter_player !== identity.playerNum;
   const gameOver = round.status !== 'active';
-
-  // The word never leaves the server — we display all guessed letters in order.
-  // Keyboard coloring relies on correct_letters stored in the round (set by edge fn).
-
   const chanceFill = Math.max(0, round.chances_left / round.total_chances);
 
   function handleHintClick() {
@@ -31,12 +24,7 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
     void actions.useHint();
   }
 
-  function handleShowHint() {
-    setShowHint(true);
-  }
-
-  const setterName = identity.playerNum === 1 ? room.player2_name : room.player1_name;
-  const myName = identity.playerName;
+  const opponentName = identity.playerNum === 1 ? room.player2_name : room.player1_name;
 
   return (
     <div className={styles.container}>
@@ -44,8 +32,10 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
       <div className={styles.header}>
         <button className={styles.backBtn} onClick={actions.leaveRoom}>← Leave</button>
         <div className={styles.meta}>
-          <span className={styles.badge}>{isGuesser ? `${myName} guessing` : `${setterName ?? 'Opponent'} guessing`}</span>
-          <span className={`${styles.badge}`}>Round {round.round_number}</span>
+          <span className={styles.badge}>
+            {isGuesser ? `${identity.playerName} guessing` : `${opponentName ?? 'Opponent'} guessing`}
+          </span>
+          <span className={styles.badge}>Round {round.round_number}</span>
         </div>
       </div>
 
@@ -67,52 +57,56 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
             }}
           />
         </div>
-        {round.bonus_unlocked && (
-          <p className={styles.bonusTag}>+5 Bonus Unlocked!</p>
-        )}
       </div>
 
-      {/* Word length */}
+      {/* Word info */}
       <div className={styles.wordMeta}>
         <span className={styles.wordLengthHint}>{round.word_length}-letter word</span>
         {round.category && (
           <span className={styles.wordLengthHint} style={{ marginLeft: '0.75rem', opacity: 0.7 }}>
-            · Category: {round.category}
+            · {round.category}
           </span>
         )}
       </div>
 
-      {/* Guessed letters display */}
+      {/* Correct letters (green) and wrong letters (separate row) */}
       <div className={styles.lettersDisplay}>
-        {round.guessed_letters.length === 0 ? (
+        {round.correct_letters.length === 0 && round.guessed_letters.length === 0 ? (
           <span className={styles.noLetters}>
-            {isGuesser ? 'Guess letters to reveal them here' : 'Waiting for opponent to guess…'}
+            {isGuesser ? 'Guess letters — correct ones appear here' : `Watching ${opponentName ?? 'opponent'} guess…`}
           </span>
         ) : (
-          round.guessed_letters.map((ch, i) => (
-            <span key={`${ch}-${i}`} className={styles.letter}>{ch}</span>
-          ))
+          <>
+            {round.correct_letters.length > 0 && (
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                {round.correct_letters.map((ch, i) => (
+                  <span key={`correct-${ch}-${i}`} className={styles.letter}>{ch}</span>
+                ))}
+              </div>
+            )}
+            {round.guessed_letters.filter(l => !round.correct_letters.includes(l)).length > 0 && (
+              <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: round.correct_letters.length > 0 ? '0.5rem' : 0 }}>
+                <span style={{ color: 'var(--text-muted)', fontSize: '0.75rem', width: '100%', textAlign: 'center' }}>Not in word:</span>
+                {round.guessed_letters
+                  .filter(l => !round.correct_letters.includes(l))
+                  .map((ch, i) => (
+                    <span key={`wrong-${ch}-${i}`} style={{
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      width: '36px', height: '40px', borderRadius: '8px',
+                      background: 'rgba(71,85,105,0.3)', border: '1px solid transparent',
+                      color: 'var(--text-muted)', fontWeight: 700, fontSize: '1rem',
+                      textDecoration: 'line-through',
+                    }}>
+                      {ch}
+                    </span>
+                  ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Game over overlay */}
-      {gameOver && (
-        <div className={`${styles.resultBanner} ${round.status === 'won' ? styles.won : styles.lost}`}>
-          {round.status === 'won' ? (
-            <>
-              <span className={styles.resultIcon}>🎉</span>
-              <span className={styles.resultText}>{isGuesser ? 'You guessed it!' : 'They got it!'}</span>
-            </>
-          ) : (
-            <>
-              <span className={styles.resultIcon}>💀</span>
-              <span className={styles.resultText}>{isGuesser ? 'Out of chances!' : 'They ran out!'}</span>
-            </>
-          )}
-        </div>
-      )}
-
-      {/* Controls — only for guesser, only when active */}
+      {/* Controls — guesser only, active only */}
       {isGuesser && !gameOver && (
         <div className={styles.controls}>
           <div className={styles.lifelineRow}>
@@ -120,21 +114,18 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
               className={styles.lifelineBtn}
               onClick={() => void actions.useLifeline()}
               disabled={round.lifelines_left <= 0}
-              title="Use lifeline (+2 chances)"
             >
               💊 Lifeline {round.lifelines_left > 0 ? `(${round.lifelines_left} left)` : '(used up)'}
             </button>
-
             <button
               className={`${styles.hintBtn} ${round.hint_used ? styles.hintUsed : ''}`}
-              onClick={round.hint_used ? handleShowHint : handleHintClick}
-              title={round.hint_used ? 'Show hint' : 'Get a hint (-1 chance)'}
+              onClick={round.hint_used ? () => setShowHint(true) : handleHintClick}
             >
               💡 {round.hint_used ? 'Show Hint' : 'Hint (-1 chance)'}
             </button>
           </div>
 
-          {(showHint && round.hint_revealed) && (
+          {showHint && round.hint_revealed && (
             <div className={styles.hintBox}>{round.hint_revealed}</div>
           )}
 
@@ -158,23 +149,22 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
         </div>
       )}
 
-      {/* Setter view during guessing */}
+      {/* Setter watching */}
       {!isGuesser && !gameOver && (
         <div className={styles.controls}>
           <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem', textAlign: 'center', margin: 0 }}>
-            Watching {room.player1_id === identity.playerId ? room.player2_name : room.player1_name} guess your word…
+            {opponentName ?? 'Opponent'} is guessing your word…
           </p>
         </div>
       )}
 
-      {/* Keyboard — only for guesser */}
+      {/* QWERTY keyboard — guesser only */}
       {isGuesser && !gameOver && (
         <Keyboard
-          alphabet={ALPHABET}
           guessedLetters={round.guessed_letters}
-          word=""
+          correctLetters={round.correct_letters}
           onLetter={l => void actions.guessLetter(l)}
-          disabled={gameOver || !isGuesser}
+          disabled={false}
         />
       )}
     </div>

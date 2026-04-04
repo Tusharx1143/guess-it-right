@@ -9,7 +9,6 @@ interface Props {
   actions: GameActions;
 }
 
-const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
 export function GameBoard({ state, actions }: Props) {
   const [showHint, setShowHint] = useState(false);
@@ -175,9 +174,8 @@ export function GameBoard({ state, actions }: Props) {
       {/* Letter keyboard */}
       {!gameOver && (
         <Keyboard
-          alphabet={ALPHABET}
           guessedLetters={guessedLetters}
-          word={entry.word}
+          correctLetters={correctLetters}
           onLetter={handleLetterKey}
           disabled={gameOver}
         />

@@ -14,4 +14,4 @@ export const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 /** Columns we select for rounds — explicitly excludes the `word` column */
 export const ROUND_SAFE_COLUMNS =
-  'id, room_id, round_number, setter_player, word_length, category, hint_revealed, guessed_letters, chances_left, total_chances, lifelines_left, bonus_unlocked, correct_in_first7, attempts_used, hint_used, status, created_at';
+  'id, room_id, round_number, setter_player, word_length, category, hint_revealed, guessed_letters, correct_letters, chances_left, total_chances, lifelines_left, hint_used, status, created_at';

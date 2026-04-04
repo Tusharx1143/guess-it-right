@@ -1,9 +1,8 @@
 import styles from './Keyboard.module.css';
 
 interface Props {
-  alphabet: string[];
   guessedLetters: string[];
-  word: string;
+  correctLetters: string[];   // letters confirmed correct (from round.correct_letters)
   onLetter: (letter: string) => void;
   disabled: boolean;
 }
@@ -14,10 +13,10 @@ const ROWS = [
   'ZXCVBNM'.split(''),
 ];
 
-export function Keyboard({ guessedLetters, word, onLetter, disabled }: Props) {
+export function Keyboard({ guessedLetters, correctLetters, onLetter, disabled }: Props) {
   function getStatus(letter: string): 'correct' | 'wrong' | 'idle' {
     if (!guessedLetters.includes(letter)) return 'idle';
-    return word.includes(letter) ? 'correct' : 'wrong';
+    return correctLetters.includes(letter) ? 'correct' : 'wrong';
   }
 
   return (

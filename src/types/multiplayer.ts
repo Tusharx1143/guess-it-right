@@ -38,12 +38,10 @@ export interface Round {
   category: string | null;       // set if auto-picked from word bank
   hint_revealed: string | null;  // populated by edge function when hint is used
   guessed_letters: string[];
+  correct_letters: string[];   // correct guesses in word-order — safe to send to guesser
   chances_left: number;
   total_chances: number;
   lifelines_left: number;
-  bonus_unlocked: boolean;
-  correct_in_first7: number;
-  attempts_used: number;
   hint_used: boolean;
   status: RoundStatus;
   created_at: string;
