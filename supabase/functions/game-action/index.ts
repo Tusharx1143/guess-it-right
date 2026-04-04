@@ -2,6 +2,7 @@ import { createClient } from 'jsr:@supabase/supabase-js@2';
 
 const INITIAL_CHANCES = 7;
 const LIFELINE_ATTEMPTS = 2;
+const FINAL_WORD_ATTEMPTS = 3;
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -17,7 +18,6 @@ interface ActionRequest {
   value?: string;
 }
 
-/** Returns correct letters in word-order (unique, no repeats). */
 function deriveCorrectLetters(word: string, guessed: string[]): string[] {
   const seen = new Set<string>();
   const result: string[] = [];
@@ -55,7 +55,6 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // Fetch round with word + room scores
     const { data: round, error: roundErr } = await supabase
       .from('rounds')
       .select('*, room:rooms(player1_id, player2_id, current_setter, p1_score, p2_score)')
@@ -77,14 +76,9 @@ Deno.serve(async (req: Request) => {
     }
 
     const room = round.room as {
-      player1_id: string;
-      player2_id: string;
-      current_setter: number;
-      p1_score: number;
-      p2_score: number;
+      player1_id: string; player2_id: string;
+      current_setter: number; p1_score: number; p2_score: number;
     };
-
-    // Verify caller is the guesser
     const setterPlayerId = room.current_setter === 1 ? room.player1_id : room.player2_id;
     if (playerId === setterPlayerId) {
       return new Response(
@@ -94,16 +88,25 @@ Deno.serve(async (req: Request) => {
     }
 
     const word: string = round.word;
-    let guessed_letters: string[] = round.guessed_letters as string[];
+    let guessed_letters: string[] = (round.guessed_letters ?? []) as string[];
     let correct_letters: string[] = (round.correct_letters ?? []) as string[];
     let chances_left: number = round.chances_left as number;
     let total_chances: number = round.total_chances as number;
     let lifelines_left: number = round.lifelines_left as number;
     let hint_used: boolean = round.hint_used as boolean;
+    let final_word_attempts: number | null = round.final_word_attempts as number | null ?? null;
     let roundStatus: 'active' | 'won' | 'lost' = 'active';
     let isCorrect: boolean | undefined;
 
     if (action === 'guess-letter') {
+      // Block letter guesses once in final word-guess phase
+      if (final_word_attempts !== null) {
+        return new Response(
+          JSON.stringify({ success: false, error: 'No letter guesses left — guess the full word!' }),
+          { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
+        );
+      }
+
       const letter = (value ?? '').toUpperCase();
       if (!letter || letter.length !== 1 || guessed_letters.includes(letter)) {
         return new Response(
@@ -120,9 +123,13 @@ Deno.serve(async (req: Request) => {
       if (!isCorrect) chances_left--;
 
       const won = allLettersGuessed(word, guessed_letters);
-      const lost = !won && chances_left <= 0;
-      if (won) roundStatus = 'won';
-      else if (lost) roundStatus = 'lost';
+      if (won) {
+        roundStatus = 'won';
+      } else if (chances_left <= 0) {
+        // Activate final word-guess phase instead of losing immediately
+        final_word_attempts = FINAL_WORD_ATTEMPTS;
+        roundStatus = 'active';
+      }
 
     } else if (action === 'guess-word') {
       const guess = (value ?? '').toUpperCase().trim();
@@ -132,12 +139,20 @@ Deno.serve(async (req: Request) => {
           { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         );
       }
+
       isCorrect = guess === word;
       if (isCorrect) {
         roundStatus = 'won';
+      } else if (final_word_attempts !== null) {
+        // In final phase — each wrong word guess uses an attempt
+        final_word_attempts--;
+        if (final_word_attempts <= 0) roundStatus = 'lost';
       } else {
+        // Normal phase — costs 1 letter chance
         chances_left--;
-        if (chances_left <= 0) roundStatus = 'lost';
+        if (chances_left <= 0) {
+          final_word_attempts = FINAL_WORD_ATTEMPTS;
+        }
       }
 
     } else if (action === 'use-hint') {
@@ -148,13 +163,13 @@ Deno.serve(async (req: Request) => {
         );
       }
       hint_used = true;
-      // hint_revealed was already stored by submitWord — just mark it used
       chances_left--;
 
     } else if (action === 'use-lifeline') {
-      if (lifelines_left <= 0) {
+      // Lifelines only available during letter-guess phase
+      if (lifelines_left <= 0 || final_word_attempts !== null) {
         return new Response(
-          JSON.stringify({ success: false, error: 'No lifelines left' }),
+          JSON.stringify({ success: false, error: 'Cannot use lifeline now' }),
           { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json' } },
         );
       }
@@ -163,12 +178,11 @@ Deno.serve(async (req: Request) => {
       total_chances += LIFELINE_ATTEMPTS;
     }
 
-    // Persist updated round
-    const safeColumns = 'id, room_id, round_number, setter_player, word_length, category, hint_revealed, guessed_letters, correct_letters, chances_left, total_chances, lifelines_left, hint_used, status, created_at';
+    const safeColumns = 'id, room_id, round_number, setter_player, word_length, category, hint_revealed, guessed_letters, correct_letters, chances_left, total_chances, lifelines_left, hint_used, final_word_attempts, status, created_at';
 
     const { data: updatedRound, error: updateErr } = await supabase
       .from('rounds')
-      .update({ guessed_letters, correct_letters, chances_left, total_chances, lifelines_left, hint_used, status: roundStatus })
+      .update({ guessed_letters, correct_letters, chances_left, total_chances, lifelines_left, hint_used, final_word_attempts, status: roundStatus })
       .eq('id', roundId)
       .select(safeColumns)
       .single();
@@ -180,11 +194,9 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    // If round ended, update room status + score
     if (roundStatus !== 'active') {
       const scoreUpdate: Record<string, unknown> = { status: 'round_end' };
       if (roundStatus === 'won') {
-        // Guesser wins — determine which player is the guesser
         const guesserIsP1 = room.current_setter === 2;
         if (guesserIsP1) scoreUpdate['p1_score'] = room.p1_score + 1;
         else scoreUpdate['p2_score'] = room.p2_score + 1;
@@ -192,15 +204,8 @@ Deno.serve(async (req: Request) => {
       await supabase.from('rooms').update(scoreUpdate).eq('id', round.room_id);
     }
 
-    const response: Record<string, unknown> = {
-      success: true,
-      isCorrect,
-      round: updatedRound,
-    };
-    // Reveal word to guesser only when round ends
-    if (roundStatus !== 'active') {
-      response['word'] = word;
-    }
+    const response: Record<string, unknown> = { success: true, isCorrect, round: updatedRound };
+    if (roundStatus !== 'active') response['word'] = word;
 
     return new Response(JSON.stringify(response), {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },

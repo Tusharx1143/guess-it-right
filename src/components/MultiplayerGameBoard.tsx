@@ -16,6 +16,7 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
 
   const isGuesser = round.setter_player !== identity.playerNum;
   const gameOver = round.status !== 'active';
+  const inFinalPhase = round.final_word_attempts !== null;
   const chanceFill = Math.max(0, round.chances_left / round.total_chances);
 
   function handleHintClick() {
@@ -106,6 +107,18 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
         )}
       </div>
 
+      {/* Final phase banner */}
+      {isGuesser && !gameOver && inFinalPhase && (
+        <div style={{
+          width: '100%', background: 'rgba(251,191,36,0.1)', border: '1px solid rgba(251,191,36,0.4)',
+          borderRadius: '12px', padding: '0.75rem 1rem', textAlign: 'center',
+        }}>
+          <p style={{ margin: 0, color: '#fbbf24', fontWeight: 700, fontSize: '0.9rem' }}>
+            ⚠️ No letter guesses left — {round.final_word_attempts} word guess{round.final_word_attempts === 1 ? '' : 'es'} remaining!
+          </p>
+        </div>
+      )}
+
       {/* Controls — guesser only, active only */}
       {isGuesser && !gameOver && (
         <div className={styles.controls}>
@@ -113,7 +126,7 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
             <button
               className={styles.lifelineBtn}
               onClick={() => void actions.useLifeline()}
-              disabled={round.lifelines_left <= 0}
+              disabled={round.lifelines_left <= 0 || inFinalPhase}
             >
               💊 Lifeline {round.lifelines_left > 0 ? `(${round.lifelines_left} left)` : '(used up)'}
             </button>
@@ -158,13 +171,13 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
         </div>
       )}
 
-      {/* QWERTY keyboard — guesser only */}
+      {/* QWERTY keyboard — guesser only, disabled in final phase */}
       {isGuesser && !gameOver && (
         <Keyboard
           guessedLetters={round.guessed_letters}
           correctLetters={round.correct_letters}
           onLetter={l => void actions.guessLetter(l)}
-          disabled={false}
+          disabled={inFinalPhase}
         />
       )}
     </div>

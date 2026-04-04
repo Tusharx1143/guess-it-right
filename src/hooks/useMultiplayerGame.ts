@@ -107,6 +107,8 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
   const identityRef = useRef<PlayerIdentity | null>(identity);
   const roomRef = useRef<Room | null>(room);
   const appPhaseRef = useRef<AppPhase>(appPhase);
+  // Ref to the active realtime channel — used to broadcast game moves instantly
+  const roundChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   useEffect(() => { identityRef.current = identity; }, [identity]);
   useEffect(() => { roomRef.current = room; }, [room]);
@@ -158,53 +160,56 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
 
   // ─── Subscribe to rounds table ────────────────────────────────────────
 
+  const applyRoundUpdate = useCallback((incoming: Record<string, unknown>) => {
+    const safe: Round = {
+      id: incoming['id'] as string,
+      room_id: incoming['room_id'] as string,
+      round_number: incoming['round_number'] as number,
+      setter_player: incoming['setter_player'] as 1 | 2,
+      word_length: incoming['word_length'] as number,
+      category: incoming['category'] as string | null,
+      hint_revealed: incoming['hint_revealed'] as string | null,
+      guessed_letters: (incoming['guessed_letters'] as string[]) ?? [],
+      correct_letters: (incoming['correct_letters'] as string[]) ?? [],
+      chances_left: incoming['chances_left'] as number,
+      total_chances: incoming['total_chances'] as number,
+      lifelines_left: incoming['lifelines_left'] as number,
+      hint_used: incoming['hint_used'] as boolean,
+      final_word_attempts: incoming['final_word_attempts'] as number | null ?? null,
+      status: incoming['status'] as Round['status'],
+      created_at: incoming['created_at'] as string,
+    };
+    setRound(safe);
+    if (safe.status !== 'active' && appPhaseRef.current === 'guessing') {
+      setAppPhase('round-end');
+    }
+  }, []);
+
   const subscribeToRound = useCallback((roomId: string): (() => void) => {
     const channel = supabase
-      .channel(`rounds:room:${roomId}`)
+      .channel(`game:${roomId}`)
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'rounds',
-          filter: `room_id=eq.${roomId}`,
-        },
+        { event: '*', schema: 'public', table: 'rounds', filter: `room_id=eq.${roomId}` },
         (payload) => {
           if (payload.new && typeof payload.new === 'object') {
-            // The realtime payload may include the `word` column — we only
-            // accept fields present in Round (word is not in the interface).
-            const incoming = payload.new as Record<string, unknown>;
-            const safe: Round = {
-              id: incoming['id'] as string,
-              room_id: incoming['room_id'] as string,
-              round_number: incoming['round_number'] as number,
-              setter_player: incoming['setter_player'] as 1 | 2,
-              word_length: incoming['word_length'] as number,
-              category: incoming['category'] as string | null,
-              hint_revealed: incoming['hint_revealed'] as string | null,
-              guessed_letters: (incoming['guessed_letters'] as string[]) ?? [],
-              correct_letters: (incoming['correct_letters'] as string[]) ?? [],
-              chances_left: incoming['chances_left'] as number,
-              total_chances: incoming['total_chances'] as number,
-              lifelines_left: incoming['lifelines_left'] as number,
-              hint_used: incoming['hint_used'] as boolean,
-              status: incoming['status'] as Round['status'],
-              created_at: incoming['created_at'] as string,
-            };
-            setRound(safe);
-            // Transition both players to round-end immediately when round finishes
-            if (safe.status !== 'active' && appPhaseRef.current === 'guessing') {
-              setAppPhase('round-end');
-            }
+            applyRoundUpdate(payload.new as Record<string, unknown>);
           }
         }
       )
+      // Broadcast: fast path — guesser pushes updates directly after edge fn responds
+      .on('broadcast', { event: 'round_update' }, ({ payload }: { payload: Record<string, unknown> }) => {
+        applyRoundUpdate(payload);
+      })
       .subscribe();
+
+    roundChannelRef.current = channel;
 
     return () => {
       void supabase.removeChannel(channel);
+      roundChannelRef.current = null;
     };
-  }, []);
+  }, [applyRoundUpdate]);
 
   // ─── Realtime subscriptions + heartbeat ───────────────────────────────
 
@@ -371,6 +376,7 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
         total_chances: INITIAL_CHANCES,
         lifelines_left: 2,
         hint_used: false,
+        final_word_attempts: null,
         status: 'active',
       };
       // Setter stores the word so it can be shown on RoundEndScreen
@@ -429,7 +435,17 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
       if (!data) throw new Error('No response from game-action');
       if (!data.success) throw new Error(data.error ?? 'Action failed');
 
-      if (data.round) setRound(data.round);
+      if (data.round) {
+        setRound(data.round);
+        // Broadcast the new round state to the other player instantly (fast path)
+        if (roundChannelRef.current) {
+          void roundChannelRef.current.send({
+            type: 'broadcast',
+            event: 'round_update',
+            payload: data.round as unknown as Record<string, unknown>,
+          });
+        }
+      }
       if (data.word) setRevealedWord(data.word);
     } catch (err) {
       if (action === 'guess-word') {

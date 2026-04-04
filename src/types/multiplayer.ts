@@ -43,6 +43,7 @@ export interface Round {
   total_chances: number;
   lifelines_left: number;
   hint_used: boolean;
+  final_word_attempts: number | null; // null = letter phase, 1-3 = final word-guess phase
   status: RoundStatus;
   created_at: string;
 }
