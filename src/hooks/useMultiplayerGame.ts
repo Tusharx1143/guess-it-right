@@ -485,6 +485,10 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
 
       if (data.round) {
         setRound(data.round);
+        // If the round just ended, transition immediately — don't wait for Realtime
+        if (data.round.status !== 'active' && appPhaseRef.current === 'guessing') {
+          setAppPhase('round-end');
+        }
         // Broadcast the new round state to the other player instantly (fast path)
         if (roundChannelRef.current) {
           void roundChannelRef.current.send({

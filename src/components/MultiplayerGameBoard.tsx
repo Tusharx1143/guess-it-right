@@ -10,7 +10,7 @@ interface Props {
 
 export function MultiplayerGameBoard({ state, actions }: Props) {
   const [showHint, setShowHint] = useState(false);
-  const { round, identity, room, wordGuessInput, wordGuessError } = state;
+  const { round, identity, room, wordGuessInput, wordGuessError, isLoading } = state;
 
   if (!round || !identity || !room) return null;
 
@@ -148,14 +148,15 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
               type="text"
               value={wordGuessInput}
               onChange={e => actions.setWordGuessInput(e.target.value)}
-              onKeyDown={e => { if (e.key === 'Enter') void actions.guessWord(); }}
+              onKeyDown={e => { if (e.key === 'Enter' && !isLoading) void actions.guessWord(); }}
               placeholder="Type the full word…"
               maxLength={30}
               spellCheck={false}
               autoComplete="off"
+              disabled={isLoading}
             />
-            <button className={styles.guessBtn} onClick={() => void actions.guessWord()}>
-              Guess!
+            <button className={styles.guessBtn} onClick={() => void actions.guessWord()} disabled={isLoading}>
+              {isLoading ? '…' : 'Guess!'}
             </button>
           </div>
           {wordGuessError && <p className={styles.wordError}>{wordGuessError}</p>}
@@ -177,7 +178,7 @@ export function MultiplayerGameBoard({ state, actions }: Props) {
           guessedLetters={round.guessed_letters}
           correctLetters={round.correct_letters}
           onLetter={l => void actions.guessLetter(l)}
-          disabled={inFinalPhase}
+          disabled={inFinalPhase || isLoading}
         />
       )}
     </div>
