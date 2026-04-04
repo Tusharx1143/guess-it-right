@@ -230,10 +230,38 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
     // Fire an immediate heartbeat on mount
     void roomOps.updateLastSeen(currentIdentity.roomId, currentIdentity.playerNum);
 
+    // Periodic disconnect check — catches the case where the other player
+    // closes the tab without triggering a Realtime room update
+    const disconnectCheckId = setInterval(() => {
+      const currentRoom = roomRef.current;
+      if (!currentRoom?.player2_id) return; // still in lobby waiting for P2
+      const disconnected = isOtherPlayerDisconnected(currentRoom, currentIdentity.playerNum);
+      if (!disconnected) return;
+
+      const phase = appPhaseRef.current;
+      if (phase === 'waiting-for-word' || phase === 'lobby' || phase === 'set-word') {
+        // Other player gone while we're waiting/setting — silently leave to home
+        clearIdentityFromStorage();
+        setIdentity(null);
+        setRoom(null);
+        setRound(null);
+        setRevealedWord(null);
+        setWordGuessInput('');
+        setWordGuessError('');
+        setOtherPlayerDisconnected(false);
+        setError('The other player disconnected.');
+        setAppPhase('home');
+      } else {
+        setOtherPlayerDisconnected(true);
+        setAppPhase('disconnected');
+      }
+    }, HEARTBEAT_INTERVAL_MS);
+
     return () => {
       unsubRoom();
       unsubRound();
       clearInterval(heartbeatId);
+      clearInterval(disconnectCheckId);
     };
   }, [identity, roomOps, handleRoomUpdate, subscribeToRound]);
 

@@ -69,6 +69,20 @@ export function SetWordScreen({ identity, actions, isLoading }: Props) {
 
   return (
     <div className={styles.container}>
+      <div style={{ display: 'flex', justifyContent: 'flex-start', width: '100%', marginBottom: '0.5rem' }}>
+        <button
+          onClick={() => actions.leaveRoom()}
+          style={{
+            background: 'none', border: '1px solid rgba(148,163,184,0.3)',
+            borderRadius: '8px', color: 'var(--text-muted)', cursor: 'pointer',
+            fontSize: '0.85rem', padding: '0.4rem 0.9rem',
+          }}
+          disabled={isLoading}
+          type="button"
+        >
+          ← Leave
+        </button>
+      </div>
       <div className={styles.header}>
         <h1 className={styles.title}>Your Turn to Set a Word!</h1>
         <p className={styles.playerTag}>{identity.playerName}</p>

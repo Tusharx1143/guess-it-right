@@ -4,14 +4,27 @@ import styles from './WaitingScreen.module.css';
 interface Props {
   room: Room;
   identity: PlayerIdentity;
+  onLeave: () => void;
 }
 
-export function WaitingScreen({ room, identity }: Props) {
+export function WaitingScreen({ room, identity, onLeave }: Props) {
   const setterName =
     identity.playerNum === 2 ? room.player1_name : (room.player2_name ?? 'Other player');
 
   return (
     <div className={styles.container}>
+      <div style={{ display: 'flex', justifyContent: 'flex-start', width: '100%', marginBottom: '0.5rem' }}>
+        <button
+          onClick={onLeave}
+          style={{
+            background: 'none', border: '1px solid rgba(148,163,184,0.3)',
+            borderRadius: '8px', color: 'var(--text-muted)', cursor: 'pointer',
+            fontSize: '0.85rem', padding: '0.4rem 0.9rem',
+          }}
+        >
+          ← Leave
+        </button>
+      </div>
       <div className={styles.spinnerWrap}>
         <div className={styles.spinnerOuter}>
           <div className={styles.spinnerInner} />

@@ -40,7 +40,7 @@ export default function App() {
 
     case 'waiting-for-word':
       if (!room || !identity) return null;
-      return <WaitingScreen room={room} identity={identity} />;
+      return <WaitingScreen room={room} identity={identity} onLeave={game.leaveRoom} />;
 
     case 'guessing': {
       // Build a state object shaped like MultiplayerGameState for GameBoard
