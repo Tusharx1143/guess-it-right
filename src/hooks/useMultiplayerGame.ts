@@ -239,8 +239,17 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
       if (!disconnected) return;
 
       const phase = appPhaseRef.current;
-      if (phase === 'waiting-for-word' || phase === 'lobby' || phase === 'set-word') {
-        // Other player gone while we're waiting/setting — silently leave to home
+      if (phase === 'guessing') {
+        // Mid-game disconnect → show reconnection screen
+        setOtherPlayerDisconnected(true);
+        setAppPhase('disconnected');
+      } else if (
+        phase === 'waiting-for-word' ||
+        phase === 'lobby' ||
+        phase === 'set-word' ||
+        phase === 'round-end'
+      ) {
+        // Between rounds or in lobby — just send them home
         clearIdentityFromStorage();
         setIdentity(null);
         setRoom(null);
@@ -251,9 +260,6 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
         setOtherPlayerDisconnected(false);
         setError('The other player disconnected.');
         setAppPhase('home');
-      } else {
-        setOtherPlayerDisconnected(true);
-        setAppPhase('disconnected');
       }
     }, HEARTBEAT_INTERVAL_MS);
 
@@ -294,7 +300,7 @@ export function useMultiplayerGame(): MultiplayerGameState & MultiplayerGameActi
     setIdentity(stored);
     setRoom(existingRoom);
 
-    if (existingRoom.status === 'guessing') {
+    if (existingRoom.status === 'guessing' || existingRoom.status === 'round_end') {
       const latestRound = await fetchLatestRound(existingRoom.id);
       if (latestRound) setRound(latestRound);
     }
